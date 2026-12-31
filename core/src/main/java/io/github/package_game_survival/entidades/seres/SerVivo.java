@@ -1,5 +1,9 @@
 package io.github.package_game_survival.entidades.seres;
 
+import io.github.package_game_survival.entidades.efectos.EfectoMuerte;
+import io.github.package_game_survival.entidades.efectos.TextoFlotante;
+import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
@@ -34,7 +38,8 @@ public abstract class SerVivo extends Entidad {
     private GestorAnimacion visual;
     private float tiempoHurt = 0f;
     private boolean isHurt = false;
-    private final float DURACION_ROJO = 0.15f;
+    private static final float DURACION_ROJO = 0.18f;
+    protected TextoFlotante.Tipo tipoTextoDanio = TextoFlotante.Tipo.DANIO;
     private boolean muerto = false;
     private enum Direccion { UP, DOWN, LEFT, RIGHT }
     private Direccion ultimaDireccion = Direccion.DOWN;
@@ -75,7 +80,13 @@ public abstract class SerVivo extends Entidad {
         }
     }
 
-    private boolean intentarMover(float dx, float dy) {
+    /** Mueve con deslizamiento por ejes. */
+    public void moverConColision(float dx, float dy) {
+        if (dx != 0) intentarMover(dx, 0);
+        if (dy != 0) intentarMover(0, dy);
+    }
+
+    protected boolean intentarMover(float dx, float dy) {
         float oldX = getX();
         float oldY = getY();
         moveBy(dx, dy);
@@ -87,18 +98,14 @@ public abstract class SerVivo extends Entidad {
         return true;
     }
 
-    private boolean colisionaConMundo() {
+    protected boolean colisionaConMundo() {
         if (mundo == null) return false;
         if (getX() < 0) return true;
         if (getY() < 0) return true;
         if (getX() + getWidth() > mundo.getAncho()) return true;
         if (getY() + getHeight() > mundo.getAlto()) return true;
 
-        Rectangle miRect = getRectColision();
-        for (Rectangle bloque : mundo.getRectangulosNoTransitables()) {
-            if (miRect.overlaps(bloque)) return true;
-        }
-        return false;
+        return mundo.colisionaConSolido(getRectColision());
     }
 
     public void alterarVelocidad(int cantidad) {
@@ -124,11 +131,46 @@ public abstract class SerVivo extends Entidad {
         }
     }
 
+    /** Aplica daño mostrando el número con el color indicado. */
+    public void recibirDanio(int danio, TextoFlotante.Tipo tipo) {
+        TextoFlotante.Tipo previo = tipoTextoDanio;
+        tipoTextoDanio = tipo;
+        alterarVida(-danio);
+        tipoTextoDanio = previo;
+    }
+
+    /**
+     * Golpe cuerpo a cuerpo o de área proveniente de otro ser.
+     * @return true si el golpe conectó (false si fue esquivado o bloqueado).
+     */
+    public boolean recibirAtaque(SerVivo atacante, int danio) {
+        if (muerto) return false;
+        alterarVida(-danio);
+        return true;
+    }
+
+    /** Daño atribuible al jugador (golpes, proyectiles reflejados, efectos). */
+    public void recibirAtaqueDeJugador(int danio, TextoFlotante.Tipo tipo) {
+        recibirDanio(danio, tipo);
+    }
+
+    public void reducirVidaMaxima(int cantidad) {
+        vidaMaxima = Math.max(1, vidaMaxima - cantidad);
+        vida = Math.min(vida, vidaMaxima);
+    }
+
     public void alterarVida(int cantidad) {
         if (muerto) return;
+        int vidaPrevia = this.vida;
         this.vida += cantidad;
+        if (mundo != null && cantidad != 0) {
+            int mostrado = cantidad < 0 ? -cantidad : Math.min(cantidad, vidaMaxima - vidaPrevia);
+            if (mostrado > 0) {
+                mundo.mostrarNumero(mostrado, getCentroX(), getY() + getHeight() + 10f,
+                    cantidad < 0 ? tipoTextoDanio : TextoFlotante.Tipo.CURACION);
+            }
+        }
         if (cantidad < 0) {
-            setColor(Color.RED);
             isHurt = true;
             tiempoHurt = DURACION_ROJO;
             try { AudioManager.getControler().playSound("hit"); } catch(Exception e){}
@@ -136,6 +178,9 @@ public abstract class SerVivo extends Entidad {
         this.vida = Math.max(vidaMinima, Math.min(vida, vidaMaxima));
         if (vida <= vidaMinima) {
             muerto = true;
+            if (visual.reproducirAccion(EstadoAnimacion.DEATH, 0f) && mundo != null) {
+                mundo.agregarActor(new EfectoMuerte(visual, this));
+            }
             delete();
         }
     }
@@ -150,10 +195,7 @@ public abstract class SerVivo extends Entidad {
 
         if (isHurt) {
             tiempoHurt -= delta;
-            if (tiempoHurt <= 0) {
-                isHurt = false;
-                setColor(Color.WHITE);
-            }
+            if (tiempoHurt <= 0) isHurt = false;
         }
     }
 
@@ -165,7 +207,9 @@ public abstract class SerVivo extends Entidad {
 
     public void atacar(Vector2 destino, IMundoJuego mundo) {
         if (!muerto && habilidadPrincipal != null) {
+            boolean antes = habilidadPrincipal.estaCasteando();
             habilidadPrincipal.intentarAtacar(this, destino, mundo);
+            if (!antes && habilidadPrincipal.estaCasteando()) visual.reproducirAccion(EstadoAnimacion.ATTACK, 0f);
         }
     }
 
@@ -177,10 +221,44 @@ public abstract class SerVivo extends Entidad {
     public void draw(Batch batch, float parentAlpha) {
         TextureRegion currentFrame = this.visual.getFrame();
         if (currentFrame == null) return;
+        dibujarConImpacto(batch, currentFrame, parentAlpha, false);
+    }
+
+    /** Dibuja el sprite aplicando flash, escala y vibración mientras dura el impacto. */
+    protected void dibujarConImpacto(Batch batch, TextureRegion frame, float parentAlpha, boolean espejar) {
         Color color = getColor();
-        batch.setColor(color.r, color.g, color.b, color.a * parentAlpha);
-        batch.draw(currentFrame, getX(), getY(), getWidth(), getHeight());
+        float alpha = color.a * parentAlpha;
+        float w = getWidth(), h = getHeight();
+        float x = getX(), y = getY();
+
+        if (!isHurt) {
+            batch.setColor(color.r, color.g, color.b, alpha);
+            dibujarFrame(batch, frame, x, y, w, h, espejar);
+            batch.setColor(Color.WHITE);
+            return;
+        }
+
+        float t = MathUtils.clamp(tiempoHurt / DURACION_ROJO, 0f, 1f);
+        float nw = w * (1f + 0.18f * t);
+        float nh = h * (1f - 0.10f * t);
+        x += (w - nw) / 2f + MathUtils.sin(tiempoHurt * 120f) * 2f * t;
+
+        batch.setColor(color.r, color.g * (1f - 0.6f * t), color.b * (1f - 0.6f * t), alpha);
+        dibujarFrame(batch, frame, x, y, nw, nh, espejar);
+
+        // Flash blanco aditivo en la primera mitad del impacto.
+        if (t > 0.5f) {
+            batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE);
+            batch.setColor(1f, 1f, 1f, (t - 0.5f) * 2f * alpha);
+            dibujarFrame(batch, frame, x, y, nw, nh, espejar);
+            batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        }
         batch.setColor(Color.WHITE);
+    }
+
+    private void dibujarFrame(Batch batch, TextureRegion frame, float x, float y, float w, float h, boolean espejar) {
+        if (espejar) batch.draw(frame, x + w, y, -w, h);
+        else batch.draw(frame, x, y, w, h);
     }
 
     protected void actualizarAnimacion(float oldX, float oldY) {
@@ -209,6 +287,13 @@ public abstract class SerVivo extends Entidad {
     public void setVelocidad(int velocidad) { this.velocidad = velocidad; }
     public int getDanio() { return danio; }
     public void setMundo(IMundoJuego mundo) { this.mundo = mundo; }
+    public IMundoJuego getMundo() { return mundo; }
+    /** Punto al que apuntan los ataques enemigos. */
+    public float getPuntoDebilX() { return getCentroX(); }
+    public float getPuntoDebilY() { return getY() + getHeight() * 0.35f; }
+
+    /** Área usada para recibir golpes; por defecto coincide con la de movimiento. */
+    public Rectangle getRectGolpe() { return getRectColision(); }
     public IEstrategiaMovimiento getEstrategia() { return estrategia; }
     public void setEstrategia(IEstrategiaMovimiento estrategia) { this.estrategia = estrategia; }
     public GestorAnimacion getVisual() { return visual; }

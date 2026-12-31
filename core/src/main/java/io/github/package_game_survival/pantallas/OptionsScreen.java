@@ -11,8 +11,11 @@ import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.ui.ButtonGroup;
 import io.github.package_game_survival.managers.Assets;
+import io.github.package_game_survival.managers.Audio.AudioManager;
 import io.github.package_game_survival.managers.BrilloManager;
 import io.github.package_game_survival.managers.PathManager;
+import io.github.package_game_survival.managers.PerfilJugador;
+import io.github.package_game_survival.standards.BarraVolumen;
 import io.github.package_game_survival.standards.CheckBoxStandard;
 import io.github.package_game_survival.standards.LabelStandard;
 import io.github.package_game_survival.standards.TextButtonStandard;
@@ -32,6 +35,7 @@ public class OptionsScreen implements Screen {
 
     @Override
     public void show() {
+        game.prepararViewportUI();
         stage = new Stage(game.getViewport());
         Gdx.input.setInputProcessor(stage);
 
@@ -98,13 +102,24 @@ public class OptionsScreen implements Screen {
             }
         });
 
+        PerfilJugador perfil = PerfilJugador.get();
+        BarraVolumen barraMusica = new BarraVolumen("Musica", perfil.volumenMusica,
+            perfil::setVolumenMusica, perfil::guardar);
+        BarraVolumen barraEfectos = new BarraVolumen("Efectos", perfil.volumenEfectos,
+            perfil::setVolumenEfectos, () -> {
+                perfil.guardar();
+                AudioManager.getControler().playSound("click");
+            });
+
         table.add(labelPantallCompleta).pad(10);
         table.add(boxPantallaCompleta).pad(10);
         table.row();
         table.add(labelModoVentana).pad(10);
         table.add(boxModoVentana).pad(10);
         table.row();
-        table.add(volverButton).pad(20);
+        table.add(barraMusica).colspan(2).padTop(28).padBottom(8).row();
+        table.add(barraEfectos).colspan(2).padTop(8).padBottom(12).row();
+        table.add(volverButton).colspan(2).pad(20);
     }
 
     @Override

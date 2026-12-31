@@ -11,14 +11,22 @@ public class LabelStandard extends Label {
 
     // Constructor básico
     public LabelStandard(CharSequence text) {
-        super(text, Assets.get(PathManager.LABEL, Skin.class));
+        super(TextoCompatible.adaptar(text, Assets.get(PathManager.LABEL, Skin.class).getFont("lexend")),
+            Assets.get(PathManager.LABEL, Skin.class));
     }
 
     // Constructor completo (Texto, Color, Escala)
     public LabelStandard(CharSequence text, Color color, float scale) {
-        super(text, Assets.get(PathManager.LABEL, Skin.class));
+        super(TextoCompatible.adaptar(text, Assets.get(PathManager.LABEL, Skin.class).getFont("lexend")),
+            Assets.get(PathManager.LABEL, Skin.class));
         this.setColor(color);
         this.setFontScale(scale);
+    }
+
+    @Override
+    public void setText(CharSequence newText) {
+        if (getStyle() == null) super.setText(newText);
+        else super.setText(TextoCompatible.adaptar(newText, getStyle().font));
     }
 
     // Métodos de utilidad para configuración fluida

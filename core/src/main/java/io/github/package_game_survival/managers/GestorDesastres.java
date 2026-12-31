@@ -4,10 +4,14 @@ import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.Pool;
 import io.github.package_game_survival.desastres.Charco;
 import io.github.package_game_survival.desastres.EfectoVentisca;
+import io.github.package_game_survival.desastres.MeteoritoLunar;
+import io.github.package_game_survival.desastres.OndaSismica;
 import io.github.package_game_survival.desastres.Tornado;
 import io.github.package_game_survival.entidades.mapas.Escenario;
 import io.github.package_game_survival.entidades.objetos.Cama;
@@ -21,7 +25,7 @@ import static io.github.package_game_survival.managers.PathManager.TORNADO_ATLAS
 
 public class GestorDesastres {
 
-    public enum TipoDesastre { VENTISCA, TORNADO, INUNDACION, TERREMOTO }
+    public enum TipoDesastre { VENTISCA, TORNADO, INUNDACION, TERREMOTO, LLUVIA_LUNAR }
 
     private final Escenario escenario;
     private final Jugador jugador;
@@ -32,10 +36,20 @@ public class GestorDesastres {
     private boolean activaTornado = false;
     private boolean activaInundacion = false;
     private boolean activaTerremoto = false;
-
-    private float timerDanoVentisca = 0f;
-    private final float INTERVALO_DANO_VENTISCA = 2.0f;
-    private final int DANO_VENTISCA = 15;
+    private boolean activaLluvia = false;
+    private float timerLluvia;
+    private float avisoTerremoto;
+    private int ondasPendientes;
+    private float timerOnda;
+    private final Array<MeteoritoLunar> meteoritos = new Array<>();
+    private final Pool<MeteoritoLunar> poolMeteoritos = new Pool<>(8, 32) {
+        @Override protected MeteoritoLunar newObject() { return new MeteoritoLunar(); }
+    };
+    private final Array<OndaSismica> ondas = new Array<>();
+    private final Pool<OndaSismica> poolOndas = new Pool<>(4, 12) {
+        @Override protected OndaSismica newObject() { return new OndaSismica(); }
+    };
+    private final Vector2 posAux = new Vector2();
 
     private Array<TipoDesastre> bolsaDesastres;
     private int contadorNoches = 0;
@@ -43,22 +57,15 @@ public class GestorDesastres {
     private boolean eventoNocheActivado = false;
 
     private float fuerzaTemblor = 0;
-    private boolean estabaEnAgua = false;
+
     private final Rectangle rectAux = new Rectangle();
 
-    private int velocidadActualJugador; // CAMBIO: Usamos esto para recordar la velocidad real con buffs
     private final int VELOCIDAD_AGUA = 60;
-    private int velocidadTerremoto;
-
     public GestorDesastres(Escenario escenario, Jugador jugador, Hud hud) {
         this.escenario = escenario;
         this.jugador = jugador;
         this.hud = hud;
         this.efectoVentisca = new EfectoVentisca(escenario.getAncho(), escenario.getAlto(), jugador);
-
-        // Inicializamos con la velocidad base del personaje (ej: 160)
-        this.velocidadActualJugador = jugador.getVelocidad();
-        this.velocidadTerremoto = (int) (velocidadActualJugador * 0.6f);
 
         try {
             AudioManager.getControler().loadSound("viento", PathManager.VIENTO_SOUND);
@@ -76,27 +83,24 @@ public class GestorDesastres {
     }
 
     public void update(float delta) {
+        if (escenario.getGestorTiempo().isEclipseFinal()) return;
         boolean esDeNoche = escenario.getGestorTiempo().esDeNoche();
         gestionarCicloNoche(esDeNoche);
 
         if (!esDeNoche) {
-            if (activaVentisca || activaTornado || activaInundacion || activaTerremoto) {
+            if (activaVentisca || activaTornado || activaInundacion || activaTerremoto || activaLluvia) {
                 limpiarTodosLosDesastres();
             }
         }
 
         actualizarEfectos(delta);
+        actualizarLluviaYSismo(delta);
     }
 
     private void gestionarCicloNoche(boolean esDeNoche) {
         if (esDeNoche && !esDeNochePrevio) {
             contadorNoches++;
             eventoNocheActivado = false;
-            if (escenario.getEnemigos() != null) {
-                for (var enemigo : escenario.getEnemigos()) {
-                    enemigo.escalarDificultad(contadorNoches);
-                }
-            }
         }
         esDeNochePrevio = esDeNoche;
 
@@ -111,64 +115,24 @@ public class GestorDesastres {
         if (activaVentisca) {
             var cam = escenario.getCamara();
             efectoVentisca.update(delta, cam.position.x, cam.position.y, cam.viewportWidth * cam.zoom, cam.viewportHeight * cam.zoom);
-
-            timerDanoVentisca += delta;
-            if (timerDanoVentisca >= INTERVALO_DANO_VENTISCA) {
-                if (!jugador.isSintiendoCalor()) {
-                    jugador.alterarVida(-DANO_VENTISCA);
-                }
-                timerDanoVentisca = 0f;
-            }
         }
 
         if (fuerzaTemblor > 0) {
             if (activaTerremoto && fuerzaTemblor < 1.5f) fuerzaTemblor = 1.5f;
-            var cam = escenario.getCamara();
-            cam.translate(MathUtils.random(-fuerzaTemblor, fuerzaTemblor), MathUtils.random(-fuerzaTemblor, fuerzaTemblor));
-            cam.update();
+            escenario.triggerShake(fuerzaTemblor, 0.1f);
             fuerzaTemblor = MathUtils.lerp(fuerzaTemblor, 0, delta * 3);
         }
 
         gestionarVelocidadGlobal();
     }
 
-    // --- CORRECCIÓN IMPORTANTE ---
+    /** Usa un multiplicador para no pisar los bonos de velocidad ganados durante el desastre. */
     private void gestionarVelocidadGlobal() {
-        boolean hayDesastreDeVelocidad = false;
-
-        // 1. Prioridad: Terremoto
-        if (activaTerremoto) {
-            aplicarVelocidad(velocidadTerremoto);
-            hayDesastreDeVelocidad = true;
-        }
-        // 2. Prioridad: Agua
-        else if (activaInundacion && jugadorPisaAgua()) {
-            if (!estabaEnAgua) {
-                aplicarVelocidad(VELOCIDAD_AGUA);
-                estabaEnAgua = true;
-            }
-            hayDesastreDeVelocidad = true;
-        }
-
-        // 3. Si NO hay desastre activo afectando la velocidad
-        if (!hayDesastreDeVelocidad) {
-            // Si acabamos de salir del agua o terremoto, restauramos la velocidad guardada
-            if (estabaEnAgua || jugador.getVelocidad() < velocidadActualJugador) {
-                aplicarVelocidad(velocidadActualJugador);
-                estabaEnAgua = false;
-            }
-            // CLAVE: Actualizamos la velocidad base si el jugador recibió un buff (carne)
-            // mientras no estaba en un desastre.
-            else {
-                velocidadActualJugador = jugador.getVelocidad();
-            }
-        }
+        float mult = 1f;
+        if (activaTerremoto) mult = 0.6f;
+        else if (activaInundacion && jugadorPisaAgua()) mult = Math.min(1f, VELOCIDAD_AGUA / (float) Math.max(1, jugador.getVelocidadBase()));
+        jugador.setMultiplicadorVelocidad(mult);
     }
-
-    private void aplicarVelocidad(int vel) {
-        if (jugador.getVelocidad() != vel) jugador.setVelocidad(vel);
-    }
-
     private boolean jugadorPisaAgua() {
         for (Actor actor : escenario.getStageMundo().getActors()) {
             if (actor instanceof Charco) {
@@ -180,7 +144,7 @@ public class GestorDesastres {
 
     private void activarEventoAleatorio(boolean doble) {
         int cantidad = doble ? 2 : 1;
-        StringBuilder aviso = new StringBuilder("¡PELIGRO! ");
+        StringBuilder aviso = new StringBuilder("PELIGRO! ");
 
         for (int i = 0; i < cantidad; i++) {
             if (bolsaDesastres.isEmpty()) llenarBolsaDesastres();
@@ -210,24 +174,38 @@ public class GestorDesastres {
                 break;
             case TERREMOTO:
                 activaTerremoto = true;
-                aplicarEfectoTerremoto();
+                avisoTerremoto = 1.2f;
+                ondasPendientes = 3;
+                timerOnda = 0f;
+                destruirLootSuelo();
+                if (hud != null) hud.mostrarAvisoDesastre("TERREMOTO");
                 break;
+            case LLUVIA_LUNAR:
+                activaLluvia = true;
+                timerLluvia = 0.4f;
+                break;
+        }
+        if (activaVentisca && activaInundacion) {
+            efectoVentisca.setMultiplicadorFrio(2f);
+            congelarCharcos();
         }
     }
 
-    private void aplicarEfectoTerremoto() {
-        jugador.alterarVida(-20);
+    private void destruirLootSuelo() {
         Array<Objeto> objetos = escenario.getObjetos();
-
         for (int i = objetos.size - 1; i >= 0; i--) {
             Objeto obj = objetos.get(i);
-            if (obj instanceof Cama || obj instanceof Hoguera) {
-                continue;
-            }
+            if (obj instanceof Cama || obj instanceof Hoguera) continue;
             obj.delete();
             objetos.removeIndex(i);
         }
-        fuerzaTemblor = 5.0f;
+        fuerzaTemblor = 3.0f;
+    }
+
+    private void congelarCharcos() {
+        for (Actor a : escenario.getStageMundo().getActors()) {
+            if (a instanceof Charco c) c.convertirEnHielo();
+        }
     }
 
     private void spawnTornados(int cantidad) {
@@ -279,24 +257,26 @@ public class GestorDesastres {
     }
 
     private boolean esSitioLibre(Rectangle r) {
-        for(Rectangle b : escenario.getRectangulosNoTransitables()) if(r.overlaps(b)) return false;
+        if (escenario.colisionaConSolido(r)) return false;
         for(Actor a : escenario.getStageMundo().getActors())
             if(a instanceof Charco && r.overlaps(((Charco)a).getRectColision())) return false;
         return true;
     }
 
-    private void limpiarTodosLosDesastres() {
+    public void limpiarTodosLosDesastres() {
         if (activaVentisca) {
             try { AudioManager.getControler().stopSound("viento"); } catch(Exception e){}
         }
 
         activaVentisca = false; activaTornado = false; activaInundacion = false; activaTerremoto = false;
+        activaLluvia = false;
+        avisoTerremoto = 0f;
+        ondasPendientes = 0;
         efectoVentisca.setActivo(false);
+        poolMeteoritos.freeAll(meteoritos); meteoritos.clear();
+        poolOndas.freeAll(ondas); ondas.clear();
 
-        // Restauramos a la última velocidad conocida del jugador
-        aplicarVelocidad(velocidadActualJugador);
-
-        estabaEnAgua = false;
+        jugador.setMultiplicadorVelocidad(1f);
         fuerzaTemblor = 0;
         Array<Actor> actores = escenario.getStageMundo().getActors();
         for(int i=actores.size-1; i>=0; i--) {
@@ -310,10 +290,59 @@ public class GestorDesastres {
     }
 
     public void draw(Batch batch) {
+        for (int i = 0; i < meteoritos.size; i++) meteoritos.get(i).draw(batch);
+        for (int i = 0; i < ondas.size; i++) ondas.get(i).draw(batch);
         if (efectoVentisca.isActivo()) {
             var cam = escenario.getCamara();
             efectoVentisca.draw(batch, cam.position.x, cam.position.y, cam.viewportWidth * cam.zoom, cam.viewportHeight * cam.zoom);
         }
+    }
+
+    private void actualizarLluviaYSismo(float delta) {
+        if (activaLluvia) {
+            timerLluvia -= delta;
+            if (timerLluvia <= 0f) {
+                timerLluvia = 2.8f;
+                int n = MathUtils.random(2, 3);
+                for (int i = 0; i < n; i++) spawnMeteorito();
+            }
+        }
+        for (int i = meteoritos.size - 1; i >= 0; i--) {
+            if (!meteoritos.get(i).update(delta, escenario)) poolMeteoritos.free(meteoritos.removeIndex(i));
+        }
+        if (activaTerremoto) {
+            if (avisoTerremoto > 0f) {
+                avisoTerremoto -= delta;
+                fuerzaTemblor = 2.2f;
+            } else if (ondasPendientes > 0) {
+                timerOnda -= delta;
+                if (timerOnda <= 0f) {
+                    spawnOnda();
+                    ondasPendientes--;
+                    timerOnda = 0.85f;
+                }
+            }
+        }
+        for (int i = ondas.size - 1; i >= 0; i--) {
+            if (!ondas.get(i).update(delta, escenario)) poolOndas.free(ondas.removeIndex(i));
+        }
+    }
+
+    private void spawnMeteorito() {
+        float x = jugador.getCentroX() + MathUtils.random(-220f, 220f);
+        float y = jugador.getY() + MathUtils.random(-160f, 160f);
+        x = MathUtils.clamp(x, 40f, escenario.getAncho() - 40f);
+        y = MathUtils.clamp(y, 40f, escenario.getAlto() - 40f);
+        MeteoritoLunar m = poolMeteoritos.obtain();
+        m.init(x, y);
+        meteoritos.add(m);
+    }
+
+    private void spawnOnda() {
+        OndaSismica o = poolOndas.obtain();
+        o.init(jugador.getCentroX(), jugador.getY(), 340f, 220f);
+        ondas.add(o);
+        fuerzaTemblor = 4f;
     }
 
     public void dispose() {

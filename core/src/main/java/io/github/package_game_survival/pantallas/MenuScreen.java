@@ -26,6 +26,7 @@ public class MenuScreen implements Screen {
     @Override
     public void show() {
 
+        game.prepararViewportUI();
         stage = new Stage(game.getViewport());
 
             Image fondo = new Image(Assets.get(PathManager.MENU_BACKGROUND_TEXTURE, Texture.class));
@@ -43,6 +44,9 @@ public class MenuScreen implements Screen {
             game.setScreen(new CharacterSelectionScreen(game));
         });
 
+        TextButtonStandard santuarioButton = new TextButtonStandard("Santuario");
+        santuarioButton.setClickListener(() -> game.setScreen(new SantuarioScreen(game)));
+
         TextButtonStandard opcionesButton = new TextButtonStandard("Opciones");
         opcionesButton.setClickListener(() -> {
             game.setScreen(new OptionsScreen(game));
@@ -52,6 +56,7 @@ public class MenuScreen implements Screen {
         salirButton.setClickListener(() -> Gdx.app.exit());
 
         tableMenu.add(jugarButton).width(220).height(60).pad(10).row();
+        tableMenu.add(santuarioButton).width(220).height(60).pad(10).row();
         tableMenu.add(opcionesButton).width(220).height(60).pad(10).row();
         tableMenu.add(salirButton).width(220).height(60).pad(10);
 

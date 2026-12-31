@@ -2,23 +2,21 @@ package io.github.package_game_survival.algoritmos;
 
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Rectangle;
-import com.badlogic.gdx.utils.Array;
-import io.github.package_game_survival.entidades.bloques.Bloque;
+
 import io.github.package_game_survival.entidades.seres.SerVivo;
 import io.github.package_game_survival.interfaces.IEstrategiaMovimiento;
 
 public class EstrategiaMoverAPunto implements IEstrategiaMovimiento {
 
     private final Vector2 destino = new Vector2();
-    private final Array<Bloque> obstaculos;
+
     private boolean terminado = false;
 
     private final Vector2 tempDir = new Vector2();
     private final Rectangle tempRect = new Rectangle();
 
-    public EstrategiaMoverAPunto(Vector2 destino, Array<Bloque> obstaculos) {
+    public EstrategiaMoverAPunto(Vector2 destino) {
         this.destino.set(destino);
-        this.obstaculos = obstaculos;
     }
 
     @Override
@@ -71,30 +69,10 @@ public class EstrategiaMoverAPunto implements IEstrategiaMovimiento {
     }
 
     private boolean hayColision(float nextX, float nextY, SerVivo serVivo) {
-        if (obstaculos == null || obstaculos.isEmpty()) return false;
-
-        // IMPORTANTE: Usamos getRectColision() del SerVivo, que ahora es 30x30
+        if (serVivo.getMundo() == null) return false;
         Rectangle hitbox = serVivo.getRectColision();
-        tempRect.set(nextX, nextY, hitbox.width, hitbox.height);
-
-        // Ajuste de posición: La hitbox del jugador es relativa a su sprite.
-        // getRectColision() devuelve la caja YA posicionada.
-        // Pero aquí queremos probar una posición FUTURA.
-        // El offset X es (anchoSprite - anchoHitbox) / 2
-        float offsetX = (serVivo.getWidth() - hitbox.width) / 2;
-        float offsetY = 0; // Hitbox en los pies
-
-        tempRect.setPosition(nextX + offsetX, nextY + offsetY);
-
-        for (int i = 0; i < obstaculos.size; i++) {
-            Bloque bloque = obstaculos.get(i);
-            if (bloque.isTransitable()) continue;
-
-            if (tempRect.overlaps(bloque.getRectColision())) {
-                return true;
-            }
-        }
-        return false;
+        tempRect.set(hitbox.x + (nextX - serVivo.getX()), hitbox.y + (nextY - serVivo.getY()), hitbox.width, hitbox.height);
+        return serVivo.getMundo().colisionaConSolido(tempRect);
     }
 
     @Override

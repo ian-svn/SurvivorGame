@@ -1,5 +1,8 @@
 package io.github.package_game_survival.habilidades;
 
+import io.github.package_game_survival.entidades.seres.enemigos.Enemigo;
+import io.github.package_game_survival.managers.GraficosProcedurales;
+import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.math.Intersector;
@@ -23,6 +26,9 @@ public class AtaqueAranazo extends AtaqueBase {
     // Guardamos la geometría calculada al inicio para usarla al final
     private final Polygon areaGolpeSnapshot;
     private final Vector2 direccionEmpuje = new Vector2();
+    private final float[] verticesArea = new float[8];
+    private final float[] verticesVictima = new float[8];
+    private final Polygon polyVictima = new Polygon(verticesVictima);
 
     // Variables para guardar dónde pintar el efecto al final
     private float xVisual, yVisual, rotacionVisual;
@@ -42,13 +48,8 @@ public class AtaqueAranazo extends AtaqueBase {
     public void aumentarArea(float a) { this.anchoArea += a; recalcularDimensionesPoligono(); }
 
     private void recalcularDimensionesPoligono() {
-        float[] vertices = new float[] {
-            0, -anchoArea/2,
-            rango, -anchoArea/2,
-            rango, anchoArea/2,
-            0, anchoArea/2
-        };
-        areaGolpeSnapshot.setVertices(vertices);
+        setVertices(verticesArea, 0, -anchoArea / 2, rango, anchoArea);
+        areaGolpeSnapshot.setVertices(verticesArea);
         areaGolpeSnapshot.setOrigin(0, 0);
     }
 
@@ -56,13 +57,12 @@ public class AtaqueAranazo extends AtaqueBase {
     @Override
     protected void onInicioCasteo(SerVivo atacante, Vector2 destino, IMundoJuego mundo) {
         float cx = atacante.getCentroX();
-        float cy = atacante.getCentroY();
+        // Los enemigos atacan a la altura del suelo para que el telégrafo coincida con el golpe.
+        float cy = (atacante instanceof Enemigo) ? atacante.getPuntoDebilY() : atacante.getCentroY();
 
-        Vector2 dir = new Vector2(destino).sub(cx, cy).nor();
-        float angulo = dir.angleDeg();
-
-        // Guardamos vector de empuje
-        this.direccionEmpuje.set(dir);
+        this.direccionEmpuje.set(destino).sub(cx, cy).nor();
+        if (direccionEmpuje.isZero()) direccionEmpuje.set(1, 0);
+        float angulo = direccionEmpuje.angleDeg();
 
         // Guardamos la hitbox física (Invisible por ahora)
         areaGolpeSnapshot.setPosition(cx, cy);
@@ -87,7 +87,9 @@ public class AtaqueAranazo extends AtaqueBase {
 
         Array<Actor> actores = mundo.getStageMundo().getActors();
 
-        for (Actor a : actores) {
+        boolean impacto = false;
+        for (int i = actores.size - 1; i >= 0; i--) {
+            Actor a = actores.get(i);
             if (a instanceof SerVivo) {
                 SerVivo victima = (SerVivo) a;
 
@@ -96,15 +98,26 @@ public class AtaqueAranazo extends AtaqueBase {
 
                 if (claseObjetivo.isInstance(victima)) {
                     // Usamos el área que calculamos AL PRINCIPIO
-                    if (Intersector.overlapConvexPolygons(areaGolpeSnapshot, rectToPoly(victima.getRectColision()))) {
+                    if (Intersector.overlapConvexPolygons(areaGolpeSnapshot, rectToPoly(victima.getRectGolpe()))) {
 
-                        int danioTotal = this.danioBase + atacante.getDanio();
-                        victima.alterarVida(-danioTotal);
-                        victima.recibirEmpuje(direccionEmpuje.x * 20f, direccionEmpuje.y * 20f);
+                        int danioTotal = calcularDanio(atacante);
+                        impacto = true;
+                        if (victima.recibirAtaque(atacante, danioTotal)) {
+                            victima.recibirEmpuje(direccionEmpuje.x * 20f, direccionEmpuje.y * 20f);
+                        }
                     }
                 }
             }
         }
+        if (impacto && atacante == mundo.getJugador()) {
+            mundo.triggerHitstop(0.035f);
+            mundo.triggerShake(1.5f, 0.1f);
+        }
+    }
+
+    @Override
+    protected void dibujarFormaTelegrafo(Batch batch, float progreso) {
+        GraficosProcedurales.telegrafoRect(batch, xVisual, yVisual, rango, anchoArea, rotacionVisual, progreso);
     }
 
     private void spawnEfectoVisual(IMundoJuego mundo) {
@@ -125,13 +138,16 @@ public class AtaqueAranazo extends AtaqueBase {
     }
 
     private Polygon rectToPoly(Rectangle r) {
-        float[] v = new float[] {
-            r.x, r.y,
-            r.x + r.width, r.y,
-            r.x + r.width, r.y + r.height,
-            r.x, r.y + r.height
-        };
-        return new Polygon(v);
+        setVertices(verticesVictima, r.x, r.y, r.width, r.height);
+        polyVictima.setVertices(verticesVictima);
+        return polyVictima;
+    }
+
+    private static void setVertices(float[] v, float x, float y, float w, float h) {
+        v[0] = x;     v[1] = y;
+        v[2] = x + w; v[3] = y;
+        v[4] = x + w; v[5] = y + h;
+        v[6] = x;     v[7] = y + h;
     }
 
     public float getAncho() { return anchoArea; }

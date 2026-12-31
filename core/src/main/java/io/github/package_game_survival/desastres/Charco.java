@@ -13,9 +13,10 @@ public class Charco extends Entidad {
     private Jugador jugador;
 
     private float cooldownDano = 0f;
-    // BALANCE: Daño por pisar agua aumentado a 25
     private final int DANIO_AGUA = 15;
     private final Rectangle hitboxReducida = new Rectangle();
+    private boolean hielo;
+    private boolean evaporado;
 
     public Charco(float x, float y, float ancho, float alto, Texture textura, Jugador jugador) {
         // "Charco" se pasa a Entidad para el Tooltip
@@ -39,8 +40,11 @@ public class Charco extends Entidad {
 
         if (cooldownDano > 0) cooldownDano -= delta;
 
+        if (evaporado) { delete(); return; }
         if (jugador != null && estaPisando(jugador)) {
-            if (cooldownDano <= 0) {
+            if (hielo) {
+                jugador.aplicarSlowTerreno(0.65f);
+            } else if (cooldownDano <= 0) {
                 jugador.alterarVida(-DANIO_AGUA);
                 cooldownDano = 0.5f;
             }
@@ -59,8 +63,15 @@ public class Charco extends Entidad {
 
     @Override
     public void draw(Batch batch, float parentAlpha) {
-        batch.setColor(1, 1, 1, 0.6f);
+        if (evaporado) return;
+        if (hielo) batch.setColor(0.7f, 0.9f, 1f, 0.7f);
+        else batch.setColor(1, 1, 1, 0.6f);
         batch.draw(textura, getX(), getY(), getWidth(), getHeight());
         batch.setColor(1, 1, 1, 1);
     }
+
+    public void convertirEnHielo() { hielo = true; }
+    public boolean esHielo() { return hielo; }
+    public void evaporar() { evaporado = true; }
+    public boolean estaEvaporado() { return evaporado; }
 }

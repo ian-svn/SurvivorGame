@@ -43,6 +43,7 @@ public abstract class ObjetoConsumible extends Objeto implements Consumible {
     @Override
     public void consumir(Jugador jugador) {
         if(!consumido) {
+            jugador.notificarConsumo(this);
             if (vidaCurada != 0) jugador.alterarVida(vidaCurada);
             if (bonoDanio != 0) jugador.alterarDanio(bonoDanio);
             if (bonoVelocidad != 0) jugador.alterarVelocidad(bonoVelocidad);
@@ -57,6 +58,11 @@ public abstract class ObjetoConsumible extends Objeto implements Consumible {
             AudioManager.getControler().playSound("consumir");
         }
     }
+
+    public int getVidaCurada() { return vidaCurada; }
+    public void setVidaCurada(int v) { vidaCurada = v; }
+    public int getBonoVelocidad() { return bonoVelocidad; }
+    public void setBonoVelocidad(int v) { bonoVelocidad = v; }
 
     @Override
     public void agregarAlMundo(IMundoJuego mundo) {

@@ -31,6 +31,7 @@ public class FastMenuScreen implements Screen {
         // Cargar Skin
         this.skin = Assets.get(PathManager.BACKGROUND, Skin.class);
 
+        game.prepararViewportUI();
         stage = new Stage(game.getViewport());
         Gdx.input.setInputProcessor(stage);
 
@@ -49,7 +50,9 @@ public class FastMenuScreen implements Screen {
             AudioManager.getControler().stopSound("viento");
 
             CharacterSelectionScreen.TipoClase tipo = gameScreen.getTipoClaseActual();
+            gameScreen.dispose();
             game.setScreen(new GameScreen(game, tipo));
+            AudioManager.getControler().changeMusic("gameMusic", PathManager.GAME_MUSIC, true);
             dispose();
         });
 
@@ -59,8 +62,9 @@ public class FastMenuScreen implements Screen {
             // CORRECCIÓN: Detener sonido PRIMERO
             AudioManager.getControler().stopSound("viento");
 
-            game.setScreen(new CharacterSelectionScreen(game));
             gameScreen.dispose();
+            game.setScreen(new CharacterSelectionScreen(game));
+            AudioManager.getControler().changeMusic("menuMusic", PathManager.MENU_MUSIC, true);
             dispose();
         });
 
@@ -70,13 +74,11 @@ public class FastMenuScreen implements Screen {
             // CORRECCIÓN: Detener sonido PRIMERO
             AudioManager.getControler().stopSound("viento");
 
+            gameScreen.dispose();
             game.setScreen(new MenuScreen(game));
 
             // Música del menú
             AudioManager.getControler().changeMusic("menuMusic", PathManager.MENU_MUSIC, true);
-            AudioManager.getControler().setVolume(20);
-
-            gameScreen.dispose();
             dispose();
         });
 

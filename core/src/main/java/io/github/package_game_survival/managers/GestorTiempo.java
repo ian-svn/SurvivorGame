@@ -1,5 +1,6 @@
 package io.github.package_game_survival.managers;
 
+import io.github.package_game_survival.pantallas.MyGame;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
@@ -21,6 +22,8 @@ public class GestorTiempo {
     private Table tablaUI;
 
     private boolean juegoGanado = false;
+    private boolean eclipseFinal = false;
+    private int nochesSobrevividas = 0;
     private final int DIA_FINAL = 5;
 
     private static final float BRILLO_MAXIMO = 1.0f;
@@ -69,9 +72,9 @@ public class GestorTiempo {
     }
 
     public void update(float delta) {
-        if (juegoGanado) return;
+        if (juegoGanado || eclipseFinal) return;
 
-        float multiplicador = Gdx.input.isKeyPressed(Input.Keys.T) ? 50.0f : 1.0f;
+        float multiplicador = (MyGame.DEBUG_MODE && Gdx.input.isKeyPressed(Input.Keys.T)) ? 50.0f : 1.0f;
         acumuladorTiempo += delta * multiplicador;
 
         float umbral = esDeNoche() ? SEG_POR_MIN_NOCHE : SEG_POR_MIN_DIA;
@@ -79,6 +82,10 @@ public class GestorTiempo {
         while (acumuladorTiempo >= umbral) {
             acumuladorTiempo -= umbral;
             avanzarMinuto();
+            if (eclipseFinal) {
+                acumuladorTiempo = 0f;
+                break;
+            }
         }
         actualizarTextoLabels();
     }
@@ -89,19 +96,27 @@ public class GestorTiempo {
             minuto = 0;
             hora++;
 
-            // CORREGIDO: Ganas solo si amaneces el día 6
-            if (hora == HORA_AMANECER) {
-                verificarFinJuego();
-            }
-
             if (hora >= 24) {
                 hora = 0;
                 dia++;
             }
         }
+        if (hora == HORA_AMANECER && minuto == 0) nochesSobrevividas++;
+        verificarEclipseFinal();
+        if (eclipseFinal && hora < HORA_AMANECER) nochesSobrevividas++;
     }
 
+    /** Cantidad de noches completas superadas en la partida. */
+    public int getDiasSobrevividos() { return nochesSobrevividas; }
+
     private void actualizarTextoLabels() {
+        if (eclipseFinal) {
+            labelReloj.setText("ECLIPSE FINAL");
+            labelDia.setText("Dia " + dia);
+            labelReloj.setColor(Color.SCARLET);
+            labelDia.setColor(Color.SCARLET);
+            return;
+        }
         float segRestantes;
         String estado;
         int minActual = hora * 60 + minuto;
@@ -138,6 +153,7 @@ public class GestorTiempo {
     }
 
     public void hacerDeNoche() {
+        if (eclipseFinal) return;
         this.hora = 20;
         this.minuto = 0;
         this.acumuladorTiempo = 0;
@@ -145,6 +161,7 @@ public class GestorTiempo {
     }
 
     public float getFactorBrillo() {
+        if (eclipseFinal) return BRILLO_MINIMO;
         float h = hora + (minuto / 60f);
         if (h >= HORA_AMANECER_INICIO && h < HORA_AMANECER_FIN)
             return MathUtils.lerp(BRILLO_MINIMO, BRILLO_MAXIMO, (h - HORA_AMANECER_INICIO) / (HORA_AMANECER_FIN - HORA_AMANECER_INICIO));
@@ -154,8 +171,30 @@ public class GestorTiempo {
         else return BRILLO_MINIMO;
     }
 
-    private void verificarFinJuego() {
-        if (dia >= DIA_FINAL) juegoGanado = true;
+    private void verificarEclipseFinal() {
+        boolean amanecerFinal = dia == DIA_FINAL
+            && ((hora == HORA_AMANECER - 1 && minuto >= 59) || (hora >= HORA_AMANECER && hora < HORA_ANOCHECER));
+        if (amanecerFinal || dia > DIA_FINAL) {
+            eclipseFinal = true;
+            actualizarTextoLabels();
+        }
+    }
+
+    public boolean isEclipseFinal() { return eclipseFinal; }
+    /** La victoria solo se concede al derrotar al jefe. */
+    public void declararVictoria() { juegoGanado = true; }
+
+    /** Duración de una noche completa en segundos reales. */
+    public float getDuracionRealNoche() { return DURACION_REAL_NOCHE; }
+
+    /** Progreso de la noche actual entre 0 (anochecer) y 1 (amanecer). */
+    public float getProgresoNoche() {
+        if (!esDeNoche()) return 0f;
+        int minActual = hora * 60 + minuto;
+        int transcurridos = hora >= HORA_ANOCHECER
+            ? minActual - HORA_ANOCHECER * 60
+            : (24 - HORA_ANOCHECER) * 60 + minActual;
+        return MathUtils.clamp((transcurridos + acumuladorTiempo / SEG_POR_MIN_NOCHE) / MINUTOS_JUEGO_NOCHE, 0f, 1f);
     }
 
     public boolean isJuegoGanado() { return juegoGanado; }

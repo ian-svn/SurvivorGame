@@ -15,13 +15,17 @@ import io.github.package_game_survival.managers.PathManager;
 public class TextButtonStandard extends TextButton {
 
     public TextButtonStandard(String text) {
-        super(text, Assets.get(PathManager.TEXT_BUTTON, Skin.class));
+        super(TextoCompatible.adaptar(text, Assets.get(PathManager.TEXT_BUTTON, Skin.class).getFont("lexend")).toString(),
+            Assets.get(PathManager.TEXT_BUTTON, Skin.class));
+        TextButtonStyle estilo = new TextButtonStyle(getStyle());
+        estilo.disabledFontColor = new com.badlogic.gdx.graphics.Color(0.38f, 0.38f, 0.4f, 1f);
+        setStyle(estilo);
 
         // Listener para el cursor (Hover)
         this.addListener(new InputListener() {
             @Override
             public void enter(InputEvent event, float x, float y, int pointer, Actor fromActor) {
-                Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Hand);
+                if (!isDisabled()) Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Hand);
             }
 
             @Override
@@ -36,7 +40,7 @@ public class TextButtonStandard extends TextButton {
             public void clicked(InputEvent event, float x, float y) {
                 // Asegúrate que tu AudioManager tiene el método getControler() o getAudioControler()
                 // Uso getControler() basado en tus clases anteriores.
-                AudioManager.getControler().playSound("click");
+                if (!isDisabled()) AudioManager.getControler().playSound("click");
             }
         });
     }
@@ -45,6 +49,7 @@ public class TextButtonStandard extends TextButton {
         this.addListener(new ClickListener() {
             @Override
             public void clicked(InputEvent event, float x, float y) {
+                if (isDisabled()) return;
                 run.run();
                 // Restauramos cursor al hacer click por si cambia de pantalla
                 Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Arrow);
@@ -52,8 +57,13 @@ public class TextButtonStandard extends TextButton {
         });
     }
 
+    @Override
+    public void setText(String text) {
+        super.setText(TextoCompatible.adaptar(text, getStyle().font).toString());
+    }
+
     public void setEscalaFuente(float escala){
-        this.setScale(escala);
+        this.getLabel().setFontScale(escala);
     }
 
 }

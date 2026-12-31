@@ -1,8 +1,7 @@
 package io.github.package_game_survival.algoritmos;
 
 import com.badlogic.gdx.math.Rectangle;
-import com.badlogic.gdx.scenes.scene2d.Actor;
-import io.github.package_game_survival.entidades.bloques.Bloque;
+
 import io.github.package_game_survival.entidades.seres.SerVivo;
 import io.github.package_game_survival.interfaces.IEstrategiaMovimiento;
 
@@ -16,6 +15,7 @@ public class EstrategiaMoverAleatorio implements IEstrategiaMovimiento {
     private float tiempoObjetivo = 2f;
     private boolean terminado = false;
     private final Random random = new Random();
+    private final Rectangle testRect = new Rectangle();
 
     @Override
     public void actualizar(SerVivo serVivo, float delta) {
@@ -64,19 +64,10 @@ public class EstrategiaMoverAleatorio implements IEstrategiaMovimiento {
     }
 
     private boolean hayColision(float nextX, float nextY, SerVivo serVivo) {
-        if (serVivo.getStage() == null) return false;
-
-        Rectangle testRect = new Rectangle(serVivo.getRectColision());
-        testRect.setPosition(nextX, nextY);
-
-        for (Actor actor : serVivo.getStage().getActors()) {
-            if (actor instanceof Bloque bloque && !bloque.transitable) {
-                if (testRect.overlaps(bloque.getRectColision())) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        if (serVivo.getMundo() == null) return false;
+        Rectangle hitbox = serVivo.getRectColision();
+        testRect.set(hitbox.x + (nextX - serVivo.getX()), hitbox.y + (nextY - serVivo.getY()), hitbox.width, hitbox.height);
+        return serVivo.getMundo().colisionaConSolido(testRect);
     }
 
     @Override

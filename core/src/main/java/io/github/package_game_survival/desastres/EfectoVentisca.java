@@ -34,8 +34,9 @@ public class EfectoVentisca implements Disposable {
     private float tiempoSinCalor = 0f;
     private final float TIEMPO_PARA_EMPEZAR_DANO = 2.0f;
 
-    // CAMBIO: Daño fijo solicitado
-    private final int DANIO_POR_HIT = 10;
+    private static final float INTERVALO_DANO = 1.0f;
+    private static final int DANIO_POR_HIT = 6;
+    private float multiplicadorFrio = 1f;
 
     public EfectoVentisca(float anchoMundo, float altoMundo, Jugador jugador) {
         this.anchoMundo = anchoMundo;
@@ -95,8 +96,11 @@ public class EfectoVentisca implements Disposable {
             this.intensidadCeguera = 0f;
             this.tiempoSinCalor = 0;
             this.acumuladorDanoFrio = 0;
+            this.multiplicadorFrio = 1f;
         }
     }
+
+    public void setMultiplicadorFrio(float m) { this.multiplicadorFrio = m; }
 
     public void setIntensidadCeguera(float intensidad) {
         this.intensidadCeguera = MathUtils.clamp(intensidad, 0f, MAX_CEGUERA);
@@ -130,18 +134,17 @@ public class EfectoVentisca implements Disposable {
         if (jugador == null) return;
 
         if (!jugador.isSintiendoCalor()) {
+            boolean enGracia = tiempoSinCalor < TIEMPO_PARA_EMPEZAR_DANO;
             tiempoSinCalor += delta;
 
             if (tiempoSinCalor >= TIEMPO_PARA_EMPEZAR_DANO) {
-                // Acumulamos "frecuencia" de daño (5 veces por segundo aprox)
-                acumuladorDanoFrio += delta * 5;
+                // Primer golpe al terminar la gracia; después, uno por segundo.
+                acumuladorDanoFrio += enGracia ? INTERVALO_DANO : delta;
 
-                if (acumuladorDanoFrio >= 1.0f) {
-                    // CAMBIO: Daño fijo de 4 por cada "tick"
-                    jugador.alterarVida(-DANIO_POR_HIT);
-
-                    // Restamos 1 ciclo del acumulador para mantener el ritmo
-                    acumuladorDanoFrio -= 1.0f;
+                float intervalo = INTERVALO_DANO / Math.max(0.5f, multiplicadorFrio);
+                while (acumuladorDanoFrio >= intervalo) {
+                    jugador.recibirDanioAmbiental(DANIO_POR_HIT);
+                    acumuladorDanoFrio -= intervalo;
                 }
             }
         } else {

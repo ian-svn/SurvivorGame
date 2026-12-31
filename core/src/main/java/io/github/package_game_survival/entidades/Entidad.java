@@ -10,7 +10,7 @@ import io.github.package_game_survival.standards.TooltipStandard;
 
 public abstract class Entidad extends Actor implements Colisionable, Disposable {
 
-    private Rectangle hitbox;
+    private final Rectangle hitbox = new Rectangle();
     private TooltipStandard tooltip;
 
     public Entidad(String nombre, float x, float y, float ancho, float alto) {
@@ -41,10 +41,7 @@ public abstract class Entidad extends Actor implements Colisionable, Disposable 
 
     @Override
     public Rectangle getRectColision() {
-        if (hitbox == null) {
-            hitbox = new Rectangle(getX(), getY(), getWidth(), getHeight());
-        }
-        hitbox.setPosition(getX(), getY());
+        hitbox.set(getX(), getY(), getWidth(), getHeight());
         return hitbox;
     }
 

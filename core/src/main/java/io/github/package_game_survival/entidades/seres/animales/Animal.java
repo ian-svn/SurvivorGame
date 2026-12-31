@@ -21,7 +21,8 @@ public abstract class Animal extends SerVivo {
 
     protected Jugador objetivo;
     protected EstrategiaMoverAleatorio estrategia;
-    private Rectangle hitbox;
+    private final Rectangle hitbox = new Rectangle();
+    private TextureRegion regionSimple;
 
     // Control visual
     private Texture texturaSimple;
@@ -42,6 +43,7 @@ public abstract class Animal extends SerVivo {
                   int vidaInicial, int vidaMaxima, int velocidad, int danio, Texture texture) {
         super(nombre, x, y, ancho, alto, vidaInicial, vidaMaxima, velocidad, danio, (TextureAtlas) null); // null al padre
         this.texturaSimple = texture;
+        if (texture != null) this.regionSimple = new TextureRegion(texture);
         inicializarComunes(x);
     }
 
@@ -106,13 +108,8 @@ public abstract class Animal extends SerVivo {
 
     @Override
     public void draw(Batch batch, float parentAlpha) {
-        if (texturaSimple != null) {
-            Color color = getColor();
-            batch.setColor(color.r, color.g, color.b, color.a * parentAlpha);
-            batch.draw(texturaSimple, getX(), getY(), getOriginX(), getOriginY(),
-                getWidth(), getHeight(), getScaleX(), getScaleY(), getRotation(),
-                0, 0, texturaSimple.getWidth(), texturaSimple.getHeight(), mirandoDerecha, false);
-            batch.setColor(Color.WHITE);
+        if (regionSimple != null) {
+            dibujarConImpacto(batch, regionSimple, parentAlpha, mirandoDerecha);
         } else {
             super.draw(batch, parentAlpha);
         }
@@ -120,8 +117,7 @@ public abstract class Animal extends SerVivo {
 
     @Override
     public Rectangle getRectColision() {
-        if (hitbox == null) hitbox = new Rectangle(getX(), getY(), getAncho(), getAlto()/2);
-        hitbox.setPosition(getX(), getY());
+        hitbox.set(getX(), getY(), getAncho(), getAlto() / 2);
         return hitbox;
     }
 

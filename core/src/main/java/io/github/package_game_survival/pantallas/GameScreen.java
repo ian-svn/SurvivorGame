@@ -1,29 +1,30 @@
 package io.github.package_game_survival.pantallas;
 
+import io.github.package_game_survival.managers.PerfilJugador;
+import io.github.package_game_survival.roguelike.RegistroCartas;
+import io.github.package_game_survival.roguelike.ModificadorRoguelike;
+import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.InputMultiplexer; // CLAVE PARA TOOLTIPS
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
-import com.badlogic.gdx.graphics.g2d.Animation;
-import com.badlogic.gdx.graphics.g2d.TextureAtlas;
-import com.badlogic.gdx.graphics.g2d.TextureRegion;
-import com.badlogic.gdx.math.Vector2;
-import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
-import com.badlogic.gdx.utils.Array;
+
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
-import io.github.package_game_survival.algoritmos.ClickEffect;
-import io.github.package_game_survival.algoritmos.EstrategiaMoverAPunto;
+
 import io.github.package_game_survival.entidades.mapas.Escenario;
 import io.github.package_game_survival.entidades.objetos.Objeto;
 import io.github.package_game_survival.entidades.seres.animales.Animal;
 import io.github.package_game_survival.entidades.seres.enemigos.Enemigo;
-import io.github.package_game_survival.entidades.seres.jugadores.Cazador;
+
 import io.github.package_game_survival.entidades.seres.jugadores.Guerrero;
 import io.github.package_game_survival.entidades.seres.jugadores.Hud;
 import io.github.package_game_survival.entidades.seres.jugadores.Jugador;
@@ -31,8 +32,6 @@ import io.github.package_game_survival.managers.Assets;
 import io.github.package_game_survival.managers.Audio.AudioManager;
 import io.github.package_game_survival.managers.BrilloManager;
 import io.github.package_game_survival.managers.PathManager;
-import io.github.package_game_survival.standards.LabelStandard;
-
 public class GameScreen implements Screen {
 
     private final MyGame game;
@@ -49,13 +48,15 @@ public class GameScreen implements Screen {
     // --- INPUT MULTIPLEXER ---
     private final InputMultiplexer inputMultiplexer;
 
-    private final Vector3 tempVec = new Vector3();
-    private Animation<TextureRegion> clickAnimation;
-    private LabelStandard labelFinJuego, labelVolverMenu;
-    private Image fondoOscuro;
+
+    private boolean disposed = false;
     private boolean juegoTerminado = false;
-    private static float ANCHO_MUNDO;
-    private static float ALTO_MUNDO;
+    private final Vector2 camaraBase = new Vector2();
+    private boolean camaraInicializada = false;
+    private boolean pausadoPorMejora = false;
+    private boolean reanudando = false;
+    private final Array<ModificadorRoguelike> cartasSorteadas = new Array<>();
+
 
     private final CharacterSelectionScreen.TipoClase tipoClaseActual;
 
@@ -63,30 +64,39 @@ public class GameScreen implements Screen {
         this.game = game;
         this.tipoClaseActual = tipoClase;
 
-        ANCHO_MUNDO = MyGame.ANCHO_PANTALLA;
-        ALTO_MUNDO = MyGame.ALTO_PANTALLA;
 
-        this.stageMundo = new Stage(game.getViewport());
-        this.viewportUI = new FitViewport(ANCHO_MUNDO, ALTO_MUNDO);
+
+        this.stageMundo = new Stage(new FitViewport(MyGame.ANCHO_PANTALLA, MyGame.ALTO_PANTALLA));
+        this.viewportUI = new FitViewport(MyGame.ANCHO_PANTALLA, MyGame.ALTO_PANTALLA);
         this.stageUI = new Stage(viewportUI);
 
         // CONFIGURACIÓN DE INPUT PARA QUE FUNCIONEN LOS TOOLTIPS Y LA UI
         inputMultiplexer = new InputMultiplexer();
-        inputMultiplexer.addProcessor(stageUI);    // Prioridad 1: Botones de UI
-        inputMultiplexer.addProcessor(stageMundo); // Prioridad 2: Actores del mundo (Tooltips)
-        Gdx.input.setInputProcessor(inputMultiplexer);
+
 
         // Instanciación del Jugador
-        float startX = ANCHO_MUNDO / 2;
-        float startY = ALTO_MUNDO / 2;
+        float startX = MyGame.ANCHO_PANTALLA / 2;
+        float startY = MyGame.ALTO_PANTALLA / 2;
 
-        if (tipoClase == CharacterSelectionScreen.TipoClase.CAZADOR) {
-            this.jugador = new Cazador(startX, startY);
-        } else {
-            this.jugador = new Guerrero(startX, startY);
-        }
+        // Beta 1.0: el Guerrero es la única clase jugable.
+        this.jugador = new Guerrero(startX, startY);
+        this.jugador.aplicarDificultad(PerfilJugador.get().getUltimaDificultad());
+        PerfilJugador.get().aplicarMejoras(this.jugador);
 
         this.hud = new Hud(game.batch, jugador, null);
+        inputMultiplexer.addProcessor(new InputAdapter() {
+            @Override
+            public boolean scrolled(float amountX, float amountY) {
+                if (juegoTerminado || pausadoPorMejora || hud.hayModal()) return false;
+                if (amountY == 0f) return false;
+                jugador.rotarSlot(amountY > 0f ? 1 : -1);
+                return true;
+            }
+        });
+        inputMultiplexer.addProcessor(hud.stage);  // Modal de cartas
+        inputMultiplexer.addProcessor(stageUI);    // Botones de UI
+        inputMultiplexer.addProcessor(stageMundo); // Actores del mundo (Tooltips)
+        Gdx.input.setInputProcessor(inputMultiplexer);
         this.escenario = new Escenario(stageMundo, jugador, hud);
         this.escenario.setStageUI(stageUI);
 
@@ -95,53 +105,28 @@ public class GameScreen implements Screen {
         this.camara.zoom = 0.6f;
         this.camara.update();
 
-        inicializarUI();
-        cargarEfectosVisuales();
+
+
     }
 
     public CharacterSelectionScreen.TipoClase getTipoClaseActual() {
         return tipoClaseActual;
     }
 
-    private void inicializarUI() {
-        fondoOscuro = new Image(Assets.get(PathManager.GAME_BACKGROUND_TEXTURE, Texture.class));
-        fondoOscuro.setColor(0, 0, 0, 0.6f);
-        fondoOscuro.setSize(ANCHO_MUNDO, ALTO_MUNDO);
-        fondoOscuro.setVisible(false);
-        labelFinJuego = new LabelStandard("");
-        labelFinJuego.setColor(Color.RED);
-        labelFinJuego.setFontScale(3f);
-        labelFinJuego.setVisible(false);
-        labelVolverMenu = new LabelStandard("Presione [ESC] para volver al menu");
-        labelVolverMenu.setColor(Color.WHITE);
-        labelVolverMenu.setFontScale(0.6f);
-        labelVolverMenu.setVisible(false);
-        stageUI.addActor(fondoOscuro);
-        stageUI.addActor(labelFinJuego);
-        stageUI.addActor(labelVolverMenu);
-    }
-
-    private void cargarEfectosVisuales() {
-        try {
-            TextureAtlas atlas = Assets.get(PathManager.CLICK_ANIMATION, TextureAtlas.class);
-            Array<TextureRegion> frames = new Array<>();
-            for (int i = 1; i <= 5; i++) frames.add(atlas.findRegion("click" + i));
-            clickAnimation = new Animation<>(0.08f, frames, Animation.PlayMode.NORMAL);
-        } catch (Exception e) {}
-    }
-
     @Override
     public void render(float delta) {
         ScreenUtils.clear(0, 0, 0, 1);
-        actualizarCamara();
+        delta = Math.min(delta, 0.05f);
+        actualizarCamara(delta);
+        escenario.setPausado(pausadoPorMejora || reanudando || juegoTerminado);
+        reanudando = false;
         escenario.renderConShader(camara, delta);
 
-        if (!juegoTerminado) {
-            hud.update(delta);
-            hud.draw();
-        }
+        hud.update(delta);
+        hud.draw();
 
         stageUI.act(delta);
+        if (disposed) return;
         stageUI.draw();
 
         if (escenario.getGestorTiempo().isJuegoGanado()) {
@@ -149,45 +134,82 @@ public class GameScreen implements Screen {
         } else if (juegoTerminado) {
             jugador.setEstrategia(null);
         } else {
-            // LÓGICA DE MOVIMIENTO MANUAL (POLLING) - NO SE VE AFECTADA POR EL MULTIPLEXER
-            if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
-                tempVec.set(Gdx.input.getX(), Gdx.input.getY(), 0);
-                camara.unproject(tempVec);
-                Vector2 dest = new Vector2(tempVec.x, tempVec.y);
-                jugador.setEstrategia(new EstrategiaMoverAPunto(dest, escenario.getBloques()));
-                if(clickAnimation!=null) stageMundo.addActor(new ClickEffect(clickAnimation, dest.x, dest.y));
-            }
             if(jugador.getVida() <= 0) terminarJuego("PERDISTE");
+            else if (!pausadoPorMejora && jugador.tieneMejoraPendiente() && !escenario.isJefeDerrotado()) abrirSeleccionMejora();
         }
 
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+        if (!juegoTerminado && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             game.setScreen(fm);
             this.camara.zoom = 1f;
         }
     }
 
-    private void actualizarCamara() {
+    private void actualizarCamara(float delta) {
         float zoom = camara.zoom;
         float vw = camara.viewportWidth * zoom;
         float vh = camara.viewportHeight * zoom;
-        float x = Math.max(vw/2, Math.min(jugador.getX(), ANCHO_MUNDO - vw/2));
-        float y = Math.max(vh/2, Math.min(jugador.getY(), ALTO_MUNDO - vh/2));
-        camara.position.set(x, y, 0);
+        float x = limitarEje(jugador.getCentroX(), vw, escenario.getAncho());
+        float y = limitarEje(jugador.getCentroY(), vh, escenario.getAlto());
+
+        if (!camaraInicializada) {
+            camaraBase.set(x, y);
+            camaraInicializada = true;
+        } else {
+            float alpha = Math.min(1f, 7f * delta);
+            camaraBase.set(MathUtils.lerp(camaraBase.x, x, alpha), MathUtils.lerp(camaraBase.y, y, alpha));
+        }
+        camaraBase.set(limitarEje(camaraBase.x, vw, escenario.getAncho()), limitarEje(camaraBase.y, vh, escenario.getAlto()));
+
+        Vector2 shake = escenario.getOffsetShake();
+        camara.position.set(camaraBase.x + shake.x, camaraBase.y + shake.y, 0);
         camara.update();
     }
 
-    private void terminarJuego(String msg) {
-        for(Enemigo e : escenario.getEnemigos()) e.remove();
-        for(Objeto o : escenario.getObjetos()) o.remove();
-        for(Animal a : escenario.getAnimales()) a.remove();
-        juegoTerminado = true;
-        fondoOscuro.setVisible(true); fondoOscuro.toFront();
-        labelFinJuego.setText(msg); labelFinJuego.setVisible(true); labelFinJuego.toFront();
-        labelVolverMenu.setVisible(true); labelVolverMenu.toFront();
-        labelFinJuego.setPosition(ANCHO_MUNDO/2f - labelFinJuego.getPrefWidth()/2f, ALTO_MUNDO/2f + 50);
-        labelVolverMenu.setPosition(ANCHO_MUNDO/2f - labelVolverMenu.getPrefWidth()/2f, ALTO_MUNDO/2f - 100);
+    private float limitarEje(float valor, float vista, float mundo) {
+        if (vista >= mundo) return mundo / 2f;
+        return MathUtils.clamp(valor, vista / 2f, mundo - vista / 2f);
+    }
+    private void abrirSeleccionMejora() {
+        jugador.consumirMejoraPendiente();
+        RegistroCartas.sortear(jugador, 3, cartasSorteadas);
+        if (cartasSorteadas.isEmpty()) return;
+        pausadoPorMejora = true;
+        escenario.setPausado(true);
+        hud.mostrarSeleccionCartas(cartasSorteadas, carta -> {
+            jugador.aplicarModificador(carta);
+            pausadoPorMejora = false;
+            reanudando = true; // evita que el mismo click dispare un ataque
+        });
     }
 
+    private void terminarJuego(String msg) {
+        hud.ocultarSeleccionCartas();
+        pausadoPorMejora = false;
+        juegoTerminado = true;
+        escenario.setPausado(true);
+        AudioManager.getControler().stopSound("viento");
+
+        boolean victoria = escenario.getGestorTiempo().isJuegoGanado();
+        int dias = escenario.getGestorTiempo().getDiasSobrevividos();
+        int fragmentos = PerfilJugador.get().registrarFinDeRun(victoria, escenario.getGestorTiempo().getDia(), dias, jugador.getKills());
+
+        hud.mostrarResumenRun(msg, victoria, dias, jugador.getKills(), jugador.getNivel(), fragmentos,
+            () -> salir(true), () -> salir(false));
+    }
+
+    private void salir(boolean reintentar) {
+        if (disposed) return;
+        game.prepararViewportUI();
+        dispose();
+        if (reintentar) {
+            game.setScreen(new GameScreen(game, tipoClaseActual));
+            AudioManager.getControler().changeMusic("gameMusic", PathManager.GAME_MUSIC, true);
+        } else {
+            game.setScreen(new MenuScreen(game));
+            AudioManager.getControler().changeMusic("menuMusic", PathManager.MENU_MUSIC, true);
+        }
+        PerfilJugador.get().aplicarAudio();
+    }
     public OrthographicCamera getCamara() { return camara; }
 
     @Override public void resize(int w, int h) {
@@ -199,6 +221,8 @@ public class GameScreen implements Screen {
     }
 
     @Override public void dispose() {
+        if (disposed) return;
+        disposed = true;
         stageMundo.dispose(); stageUI.dispose();
         if(hud!=null) hud.dispose();
         if(escenario!=null) escenario.dispose();
@@ -213,5 +237,7 @@ public class GameScreen implements Screen {
 
     @Override public void pause() {}
     @Override public void resume() {}
-    @Override public void hide() {}
+    @Override public void hide() {
+        game.prepararViewportUI();
+    }
 }
