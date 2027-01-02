@@ -25,6 +25,11 @@ public class BarraVolumen extends Table {
     }
 
     public BarraVolumen(String titulo, float volumen01, Cambio cambio, Runnable alSoltar) {
+        this(titulo, volumen01, cambio, alSoltar, 860f, 80f, 0.7f);
+    }
+
+    public BarraVolumen(String titulo, float volumen01, Cambio cambio, Runnable alSoltar,
+                        float ancho, float alto, float escalaEtiqueta) {
         this.titulo = titulo;
         this.cambio = cambio;
         this.alSoltar = alSoltar;
@@ -34,12 +39,12 @@ public class BarraVolumen extends Table {
         barra.setAnimateDuration(0f);
         barra.setTouchable(Touchable.enabled);
         ProgressBar.ProgressBarStyle estilo = new ProgressBar.ProgressBarStyle(barra.getStyle());
-        if (estilo.background != null) estilo.background.setMinHeight(56);
-        if (estilo.knobBefore != null) estilo.knobBefore.setMinHeight(56);
-        if (estilo.knob != null) estilo.knob.setMinHeight(56);
+        if (estilo.background != null) estilo.background.setMinHeight(alto * 0.7f);
+        if (estilo.knobBefore != null) estilo.knobBefore.setMinHeight(alto * 0.7f);
+        if (estilo.knob != null) estilo.knob.setMinHeight(alto * 0.7f);
         barra.setStyle(estilo);
 
-        etiqueta = new LabelStandard(texto(volumen01), Color.LIGHT_GRAY, 0.7f);
+        etiqueta = new LabelStandard(texto(volumen01), Color.LIGHT_GRAY, escalaEtiqueta);
         setValor(volumen01);
 
         barra.addListener(new InputListener() {
@@ -61,8 +66,8 @@ public class BarraVolumen extends Table {
             }
         });
 
-        add(etiqueta).padBottom(6).row();
-        add(barra).width(860).height(80);
+        add(etiqueta).padBottom(4).row();
+        add(barra).width(ancho).height(alto);
     }
 
     public void setValor(float volumen01) {

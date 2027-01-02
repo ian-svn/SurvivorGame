@@ -3,14 +3,18 @@ package io.github.package_game_survival.pantallas;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Screen;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Cursor;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.scenes.scene2d.Stage;
-import com.badlogic.gdx.scenes.scene2d.ui.Skin;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
-import com.badlogic.gdx.utils.ScreenUtils;
-import io.github.package_game_survival.managers.Assets;
+import com.badlogic.gdx.utils.viewport.FitViewport;
 import io.github.package_game_survival.managers.Audio.AudioManager;
+import io.github.package_game_survival.managers.GraficosProcedurales;
 import io.github.package_game_survival.managers.PathManager;
+import io.github.package_game_survival.managers.PerfilJugador;
+import io.github.package_game_survival.standards.BarraVolumen;
+import io.github.package_game_survival.standards.LabelStandard;
 import io.github.package_game_survival.standards.TextButtonStandard;
 
 public class FastMenuScreen implements Screen {
@@ -19,7 +23,6 @@ public class FastMenuScreen implements Screen {
     private final GameScreen gameScreen;
 
     private Stage stage;
-    private Skin skin;
 
     public FastMenuScreen(final MyGame game, final GameScreen gameScreen) {
         this.game = game;
@@ -28,27 +31,20 @@ public class FastMenuScreen implements Screen {
 
     @Override
     public void show() {
-        // Cargar Skin
-        this.skin = Assets.get(PathManager.BACKGROUND, Skin.class);
+        if (stage != null) {
+            stage.dispose();
+            stage = null;
+        }
 
-        game.prepararViewportUI();
-        stage = new Stage(game.getViewport());
+        stage = new Stage(new FitViewport(MyGame.ANCHO_PANTALLA, MyGame.ALTO_PANTALLA));
         Gdx.input.setInputProcessor(stage);
 
-        // 1. BOTÓN REANUDAR
         TextButtonStandard reanudarButton = new TextButtonStandard("Reanudar");
-        reanudarButton.setClickListener(() -> {
-            // No detenemos el viento aquí para que la atmósfera siga al volver al juego
-            game.setScreen(gameScreen);
-            gameScreen.getCamara().zoom = 0.6f;
-        });
+        reanudarButton.setClickListener(this::reanudar);
 
-        // 2. BOTÓN REINICIAR
         TextButtonStandard resetButton = new TextButtonStandard("Reiniciar");
         resetButton.setClickListener(() -> {
-            // CORRECCIÓN: Detener sonido PRIMERO
             AudioManager.getControler().stopSound("viento");
-
             CharacterSelectionScreen.TipoClase tipo = gameScreen.getTipoClaseActual();
             gameScreen.dispose();
             game.setScreen(new GameScreen(game, tipo));
@@ -56,66 +52,74 @@ public class FastMenuScreen implements Screen {
             dispose();
         });
 
-        // 3. BOTÓN CAMBIAR PERSONAJE
-        TextButtonStandard cambiarPjButton = new TextButtonStandard("Cambiar Personaje");
-        cambiarPjButton.setClickListener(() -> {
-            // CORRECCIÓN: Detener sonido PRIMERO
+        TextButtonStandard cambiarDiffButton = new TextButtonStandard("Cambiar Dificultad");
+        cambiarDiffButton.setClickListener(() -> {
             AudioManager.getControler().stopSound("viento");
-
             gameScreen.dispose();
             game.setScreen(new CharacterSelectionScreen(game));
             AudioManager.getControler().changeMusic("menuMusic", PathManager.MENU_MUSIC, true);
             dispose();
         });
 
-        // 4. BOTÓN VOLVER AL MENU
         TextButtonStandard volverMenuButton = new TextButtonStandard("Volver al Menu");
         volverMenuButton.setClickListener(() -> {
-            // CORRECCIÓN: Detener sonido PRIMERO
             AudioManager.getControler().stopSound("viento");
-
             gameScreen.dispose();
             game.setScreen(new MenuScreen(game));
-
-            // Música del menú
             AudioManager.getControler().changeMusic("menuMusic", PathManager.MENU_MUSIC, true);
             dispose();
         });
 
-        Table table = new Table();
-        // Fondo opcional si el skin lo tiene
-        if (skin != null && skin.has("fondoMenu", com.badlogic.gdx.scenes.scene2d.utils.Drawable.class)) {
-            table.setBackground(skin.getDrawable("fondoMenu"));
-        }
+        PerfilJugador perfil = PerfilJugador.get();
+        BarraVolumen barraMusica = new BarraVolumen("Musica", perfil.volumenMusica,
+            perfil::setVolumenMusica, perfil::guardar, 420f, 36f, 0.55f);
+        BarraVolumen barraEfectos = new BarraVolumen("Efectos", perfil.volumenEfectos,
+            perfil::setVolumenEfectos, () -> {
+                perfil.guardar();
+                AudioManager.getControler().playSound("click");
+            }, 420f, 36f, 0.55f);
 
-        table.setFillParent(true);
-        table.center();
-        table.pad(50);
+        Table velo = new Table();
+        velo.setFillParent(true);
+        velo.setBackground(GraficosProcedurales.fondo(0f, 0f, 0f, 0.5f));
 
-        table.add(reanudarButton).width(250).height(60).pad(10).row();
-        table.add(resetButton).width(250).height(60).pad(10).row();
-        table.add(cambiarPjButton).width(250).height(60).pad(10).row();
-        table.add(volverMenuButton).width(250).height(60).pad(10).row();
+        Table panel = new Table();
+        panel.setBackground(GraficosProcedurales.fondo(0.04f, 0.04f, 0.07f, 0.72f));
+        panel.pad(22);
 
-        stage.addActor(table);
+        panel.add(new LabelStandard("PAUSA", Color.WHITE, 1.15f)).padBottom(14).row();
+        panel.add(reanudarButton).width(280).height(52).pad(6).row();
+        panel.add(resetButton).width(280).height(52).pad(6).row();
+        panel.add(cambiarDiffButton).width(280).height(52).pad(6).row();
+        panel.add(volverMenuButton).width(280).height(52).pad(6).row();
+        panel.add(barraMusica).padTop(16).row();
+        panel.add(barraEfectos).padTop(8);
+
+        velo.add(panel);
+        stage.addActor(velo);
+    }
+
+    private void reanudar() {
+        game.setScreen(gameScreen);
+        gameScreen.getCamara().zoom = 0.6f;
+        Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Arrow);
     }
 
     @Override
     public void render(float delta) {
-        ScreenUtils.clear(0, 0, 0, 1);
+        gameScreen.renderPausado();
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         stage.act(delta);
         stage.draw();
 
-        if(Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)){
-            game.setScreen(gameScreen);
-            gameScreen.getCamara().zoom = 0.6f;
-            Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Arrow);
-        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) reanudar();
     }
 
     @Override
     public void resize(int width, int height) {
-        stage.getViewport().update(width, height, true);
+        gameScreen.resize(width, height);
+        if (stage != null) stage.getViewport().update(width, height, true);
     }
 
     @Override public void pause() {}
@@ -124,7 +128,10 @@ public class FastMenuScreen implements Screen {
 
     @Override
     public void dispose() {
-        stage.dispose();
+        if (stage != null) {
+            stage.dispose();
+            stage = null;
+        }
         Gdx.graphics.setSystemCursor(Cursor.SystemCursor.Arrow);
     }
 }

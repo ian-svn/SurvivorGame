@@ -99,6 +99,14 @@ public final class PathManager {
     public static final String ICONO_PARRY = "icons/habilidades/parry.jpeg";
     public static final String ICONO_GIRO_FUEGO = "icons/habilidades/giroDeFuego.jpeg";
     public static final String ICONO_ESTOCADA = "icons/habilidades/estocada.jpeg";
+    public static final String ICONO_HP = "icons/iconos/hp.jpg";
+    public static final String ICONO_XP = "icons/iconos/xp_nivel.jpg";
+    public static final String ICONO_DMG = "icons/iconos/dmg.jpg";
+    public static final String ICONO_SPD = "icons/iconos/spd.jpg";
+    public static final String ICONO_RNG = "icons/iconos/rng_rango.jpg";
+    public static final String ICONO_AREA = "icons/iconos/area.jpg";
+    public static final String ICONO_CD = "icons/iconos/cd_cooldown.jpg";
+    public static final String ICONO_COMBO = "icons/iconos/combo.jpg";
     public static final String ACECHADOR_ATLAS = "";
     public static final String ACOLITO_ATLAS = "";
     public static final String JEFE_DESATADO_ATLAS = "";

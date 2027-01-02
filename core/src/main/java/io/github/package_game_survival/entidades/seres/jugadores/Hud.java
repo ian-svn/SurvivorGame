@@ -52,15 +52,27 @@ public class Hud implements Disposable {
 
     private static final float ANCHO_UI = MyGame.ANCHO_PANTALLA;
     private static final float ALTO_UI = MyGame.ALTO_PANTALLA;
-    private static final float ICONO_TAM = 56f;
-    private static final float ICONO_GAP = 12f;
-    private static final float ICONO_X0 = 24f;
-    private static final float ICONO_Y = 78f;
+    private static final float ICONO_TAM = 52f;
+    private static final float ICONO_GAP = 10f;
+    private static final float SLOT_TAM = 40f;
+    private static final float SLOT_PAD = 5f;
+    private static final float INV_Y = 16f;
+    private static final float ICONO_Y = 128f;
+    private static final float ICONO_X0 = 20f;
+    private static final float STAT_ICONO = 22f;
 
     private final TextureRegion iconoDash;
     private final TextureRegion iconoParry;
     private final TextureRegion iconoGiro;
     private final TextureRegion iconoEstocada;
+    private final TextureRegion iconoHp;
+    private final TextureRegion iconoXp;
+    private final TextureRegion iconoDmg;
+    private final TextureRegion iconoSpd;
+    private final TextureRegion iconoRng;
+    private final TextureRegion iconoArea;
+    private final TextureRegion iconoCd;
+    private final TextureRegion iconoCombo;
 
     public Hud(SpriteBatch batch, Jugador jugador, GestorTiempo gestorTiempo) {
         this.jugador = jugador;
@@ -79,6 +91,14 @@ public class Hud implements Disposable {
         iconoParry = Assets.getRegionOpcional(PathManager.ICONO_PARRY);
         iconoGiro = Assets.getRegionOpcional(PathManager.ICONO_GIRO_FUEGO);
         iconoEstocada = Assets.getRegionOpcional(PathManager.ICONO_ESTOCADA);
+        iconoHp = Assets.getRegionOpcional(PathManager.ICONO_HP);
+        iconoXp = Assets.getRegionOpcional(PathManager.ICONO_XP);
+        iconoDmg = Assets.getRegionOpcional(PathManager.ICONO_DMG);
+        iconoSpd = Assets.getRegionOpcional(PathManager.ICONO_SPD);
+        iconoRng = Assets.getRegionOpcional(PathManager.ICONO_RNG);
+        iconoArea = Assets.getRegionOpcional(PathManager.ICONO_AREA);
+        iconoCd = Assets.getRegionOpcional(PathManager.ICONO_CD);
+        iconoCombo = Assets.getRegionOpcional(PathManager.ICONO_COMBO);
 
         fuenteHud = new LabelStandard("").getStyle().font;
         escalaBaseHud = fuenteHud.getData().scaleX;
@@ -252,39 +272,63 @@ public class Hud implements Disposable {
             else GraficosProcedurales.rect(b, x, y, w * p, 16, 0.35f, 0.75f, 1f, 1f);
             GraficosProcedurales.rect(b, x + w / 2f - 1, y, 2, 16, 0f, 0f, 0f, 0.8f);
         }
-        float panelX = ANCHO_UI - 268, panelW = 248;
-        float hpY = 728;
+        float x = 20f;
+        float hpY = 100f;
+        float barraW = 168f;
+        dibujarIconoStat(b, iconoHp, x, hpY - 4);
         float hp = jugador.getVida() / (float) Math.max(1, jugador.getVidaMaxima());
-        barra(b, panelX, hpY, panelW, 14, hp, 0.82f, 0.18f, 0.22f);
-        GraficosProcedurales.rect(b, panelX, hpY, panelW * hp, 14, 0.22f, 0.78f, 0.38f, 1f);
+        barra(b, x + STAT_ICONO + 6, hpY, barraW, 12, hp, 0.82f, 0.18f, 0.22f);
+        GraficosProcedurales.rect(b, x + STAT_ICONO + 6, hpY, barraW * hp, 12, 0.22f, 0.78f, 0.38f, 1f);
         sb.setLength(0);
-        sb.append("HP  ").append(jugador.getVida()).append('/').append(jugador.getVidaMaxima());
-        texto(b, sb, panelX, hpY - 6, panelW, Align.right, 0.5f, Color.WHITE);
+        sb.append(jugador.getVida()).append('/').append(jugador.getVidaMaxima());
+        texto(b, sb, x + STAT_ICONO + 6, hpY + 26, barraW, Align.left, 0.42f, Color.WHITE);
 
-        float xpY = 688;
-        barra(b, panelX, xpY, panelW, 10, jugador.getExperiencia() / (float) jugador.getXpNecesaria(), 0.4f, 0.85f, 1f);
+        float xpY = 72f;
+        dibujarIconoStat(b, iconoXp, x, xpY - 4);
+        barra(b, x + STAT_ICONO + 6, xpY, barraW, 8, jugador.getExperiencia() / (float) jugador.getXpNecesaria(), 0.4f, 0.85f, 1f);
         sb.setLength(0);
-        sb.append("NIVEL ").append(jugador.getNivel()).append("   ")
-            .append(jugador.getExperiencia()).append('/').append(jugador.getXpNecesaria()).append(" XP");
-        texto(b, sb, panelX, xpY - 8, panelW, Align.right, 0.45f, Color.WHITE);
+        sb.append(jugador.getNivel()).append("  ")
+            .append(jugador.getExperiencia()).append('/').append(jugador.getXpNecesaria());
+        texto(b, sb, x + STAT_ICONO + 6, xpY + 22, barraW, Align.left, 0.38f, Color.WHITE);
 
-        sb.setLength(0);
-        sb.append("DMG ").append(jugador.getDanio()).append("    SPD ").append(jugador.getVelocidad());
+        float filaY = 42f;
+        float cursor = x;
+        cursor = statNumero(b, iconoDmg, String.valueOf(jugador.getDanio()), cursor, filaY);
+        cursor = statNumero(b, iconoSpd, String.valueOf(jugador.getVelocidad()), cursor, filaY);
         IAtaque hab = jugador.getHabilidadPrincipal();
-        if (hab instanceof AtaqueAranazo ara) sb.append("    RNG ").append((int) ara.getRango());
-        texto(b, sb, panelX, xpY - 32, panelW, Align.right, 0.42f, Color.LIGHT_GRAY);
+        if (hab instanceof AtaqueAranazo ara) {
+            cursor = statNumero(b, iconoRng, String.valueOf((int) ara.getRango()), cursor, filaY);
+            cursor = statNumero(b, iconoArea, String.valueOf((int) ara.getAncho()), cursor, filaY);
+        }
+        if (hab != null) {
+            sb.setLength(0);
+            sb.append(String.format(java.util.Locale.US, "%.2f", hab instanceof io.github.package_game_survival.habilidades.AtaqueBase atk
+                ? atk.getCooldownMaximo() : 0f));
+            statNumero(b, iconoCd, sb.toString(), cursor, filaY);
+        }
 
         if (jugador.getCombo() > 0) {
-            float cx = ANCHO_UI - 230, cy = 400;
+            float cx = 20f, cy = 198f;
+            dibujarIconoStat(b, iconoCombo, cx, cy);
             sb.setLength(0);
-            sb.append("COMBO x").append(jugador.getCombo());
-            texto(b, sb, cx, cy + 70, 210, Align.right, 0.8f, Color.GOLD);
-            sb.setLength(0);
-            sb.append('+').append(jugador.getBonoComboPorcentaje()).append("% DMG");
-            texto(b, sb, cx, cy + 32, 210, Align.right, 0.5f, Color.WHITE);
-            barra(b, cx + 60, cy, 150, 5, jugador.getProgresoCombo(), 1f, 0.8f, 0.25f);
+            sb.append('x').append(jugador.getCombo()).append("  +")
+                .append(jugador.getBonoComboPorcentaje()).append('%');
+            texto(b, sb, cx + STAT_ICONO + 6, cy + 20, 160, Align.left, 0.5f, Color.GOLD);
+            barra(b, cx + STAT_ICONO + 6, cy + 2, 120, 5, jugador.getProgresoCombo(), 1f, 0.8f, 0.25f);
         }
         b.setColor(Color.WHITE);
+    }
+
+    private void dibujarIconoStat(Batch b, TextureRegion icono, float x, float y) {
+        if (icono == null) return;
+        b.setColor(Color.WHITE);
+        b.draw(icono, x, y, STAT_ICONO, STAT_ICONO);
+    }
+
+    private float statNumero(Batch b, TextureRegion icono, String valor, float x, float y) {
+        dibujarIconoStat(b, icono, x, y);
+        texto(b, valor, x + STAT_ICONO + 4, y + 18, 46, Align.left, 0.42f, Color.WHITE);
+        return x + STAT_ICONO + 50;
     }
 
     public void setGestorTiempo(GestorTiempo gt) {
@@ -474,32 +518,49 @@ public class Hud implements Disposable {
     }
 
     private void dibujarInventario() {
-        float slotSize = 40;
-        float padding = 5;
-        float startX = (ANCHO_UI / 2f) - ((Jugador.SLOTS_INVENTARIO * (slotSize + padding)) / 2f);
-        float y = 20;
+        float startX = (ANCHO_UI / 2f) - ((Jugador.SLOTS_INVENTARIO * (SLOT_TAM + SLOT_PAD)) / 2f);
+        int sel = jugador.getSlotSeleccionado();
 
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.setProjectionMatrix(stage.getCamera().combined);
-        shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
-        shapeRenderer.setColor(Color.YELLOW);
-        float selectorX = startX + (jugador.getSlotSeleccionado() * (slotSize + padding));
-        shapeRenderer.rect(selectorX - 2, y - 2, slotSize + 4, slotSize + 4);
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+        for (int i = 0; i < Jugador.SLOTS_INVENTARIO; i++) {
+            float x = startX + i * (SLOT_TAM + SLOT_PAD);
+            shapeRenderer.setColor(0.05f, 0.05f, 0.08f, 0.82f);
+            shapeRenderer.rect(x, INV_Y, SLOT_TAM, SLOT_TAM);
+            shapeRenderer.setColor(0.14f, 0.14f, 0.18f, 0.9f);
+            shapeRenderer.rect(x + 2, INV_Y + 2, SLOT_TAM - 4, SLOT_TAM - 4);
+        }
         shapeRenderer.end();
 
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
+        for (int i = 0; i < Jugador.SLOTS_INVENTARIO; i++) {
+            float x = startX + i * (SLOT_TAM + SLOT_PAD);
+            if (i == sel) shapeRenderer.setColor(1f, 0.9f, 0.25f, 1f);
+            else shapeRenderer.setColor(0.72f, 0.74f, 0.8f, 0.95f);
+            shapeRenderer.rect(x, INV_Y, SLOT_TAM, SLOT_TAM);
+            if (i == sel) shapeRenderer.rect(x - 2, INV_Y - 2, SLOT_TAM + 4, SLOT_TAM + 4);
+        }
+        shapeRenderer.end();
+
+        batch.setProjectionMatrix(stage.getCamera().combined);
         batch.begin();
         for (int i = 0; i < Jugador.SLOTS_INVENTARIO; i++) {
+            float x = startX + i * (SLOT_TAM + SLOT_PAD);
             if (i < jugador.getInventario().size) {
                 Objeto obj = jugador.getInventario().get(i);
                 TextureRegion region = obj.getRegionVisual();
                 if (region != null) {
                     Color c = obj.getColorVisual();
                     batch.setColor(c.r, c.g, c.b, 1);
-                    batch.draw(region, startX + (i * (slotSize + padding)), y, slotSize, slotSize);
+                    batch.draw(region, x + 3, INV_Y + 3, SLOT_TAM - 6, SLOT_TAM - 6);
                 }
             }
         }
         batch.setColor(Color.WHITE);
         batch.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     public boolean hayModal() {

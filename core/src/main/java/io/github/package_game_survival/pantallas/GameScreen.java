@@ -140,8 +140,17 @@ public class GameScreen implements Screen {
 
         if (!juegoTerminado && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             game.setScreen(fm);
-            this.camara.zoom = 1f;
         }
+    }
+
+    /** Dibuja el mundo congelado para el menu de pausa. */
+    public void renderPausado() {
+        if (disposed) return;
+        ScreenUtils.clear(0, 0, 0, 1);
+        escenario.setPausado(true);
+        escenario.renderConShader(camara, 0f);
+        hud.draw();
+        stageUI.draw();
     }
 
     private void actualizarCamara(float delta) {
@@ -238,6 +247,6 @@ public class GameScreen implements Screen {
     @Override public void pause() {}
     @Override public void resume() {}
     @Override public void hide() {
-        game.prepararViewportUI();
+        // El menu de pausa dibuja el mundo detras; no resetear el viewport aca.
     }
 }

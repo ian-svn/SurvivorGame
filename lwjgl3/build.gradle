@@ -23,17 +23,18 @@ sourceSets.main.resources.exclude 'fellmoon_beta_save.json'
 mainClassName = 'io.github.package_game_survival.lwjgl3.Lwjgl3Launcher'
 application.setMainClass(mainClassName)
 eclipse.project.name = appName + '-lwjgl3'
-java.sourceCompatibility = 17
-java.targetCompatibility = 17
-if (JavaVersion.current().isJava9Compatible()) {
-        compileJava.options.release.set(17)
-}
+java.sourceCompatibility = JavaVersion.VERSION_17
+java.targetCompatibility = JavaVersion.VERSION_17
+compileJava.options.release.set(17)
 
 dependencies {
   implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
   implementation "com.badlogicgames.gdx:gdx-box2d-platform:$gdxVersion:natives-desktop"
   implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
   implementation project(':core')
+  // El IDE suele lanzar con cwd = raiz del proyecto. Asi Gdx.files.internal
+  // encuentra assets aunque processResources no haya copiado archivos nuevos.
+  runtimeOnly files(rootProject.file('assets'))
 
   if(enableGraalNative == 'true') {
     implementation "io.github.berstanio:gdx-svmhelper-backend-lwjgl3:$graalHelperVersion"
@@ -50,6 +51,20 @@ run {
   //setIgnoreExitValue(true)
 
   if (os.contains('mac')) jvmArgs += "-XstartOnFirstThread"
+}
+
+// Copia assets sin borrar salidas viejas: OneDrive a veces bloquea processResources.
+tasks.register('syncAssetsCopy', Copy) {
+  from rootProject.file('assets')
+  into layout.buildDirectory.dir('resources/main')
+  duplicatesStrategy = DuplicatesStrategy.INCLUDE
+  exclude 'fellmoon_beta_save.json'
+}
+tasks.named('compileJava') {
+  dependsOn 'syncAssetsCopy'
+}
+tasks.named('processResources') {
+  mustRunAfter 'syncAssetsCopy'
 }
 
 jar {

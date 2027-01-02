@@ -43,6 +43,11 @@ public abstract class SerVivo extends Entidad {
     private boolean muerto = false;
     private enum Direccion { UP, DOWN, LEFT, RIGHT }
     private Direccion ultimaDireccion = Direccion.DOWN;
+    private float velEmpujeX;
+    private float velEmpujeY;
+    private static final float FRICCION_EMPUJE = 8.5f;
+    private static final float CORTE_EMPUJE = 10f;
+    private static final float TOPE_VEL_EMPUJE = 380f;
 
     public SerVivo(String nombre, float x, float y, float ancho, float alto,
                    int vidaInicial, int vidaMaxima, int velocidad, int danio, TextureAtlas atlas) {
@@ -63,20 +68,27 @@ public abstract class SerVivo extends Entidad {
 
     public void recibirEmpuje(float fuerzaX, float fuerzaY) {
         if (muerto) return;
-        float step = 1f;
-        float remainingX = Math.abs(fuerzaX);
-        float signX = Math.signum(fuerzaX);
-        while (remainingX > 0) {
-            float move = Math.min(remainingX, step);
-            if (!intentarMover(move * signX, 0)) break;
-            remainingX -= move;
+        // La fuerza antigua era un desplazamiento instantaneo; ahora es un impulso suave.
+        velEmpujeX += fuerzaX * 4.2f;
+        velEmpujeY += fuerzaY * 4.2f;
+        float mag2 = velEmpujeX * velEmpujeX + velEmpujeY * velEmpujeY;
+        float tope2 = TOPE_VEL_EMPUJE * TOPE_VEL_EMPUJE;
+        if (mag2 > tope2) {
+            float mag = (float) Math.sqrt(mag2);
+            velEmpujeX = velEmpujeX / mag * TOPE_VEL_EMPUJE;
+            velEmpujeY = velEmpujeY / mag * TOPE_VEL_EMPUJE;
         }
-        float remainingY = Math.abs(fuerzaY);
-        float signY = Math.signum(fuerzaY);
-        while (remainingY > 0) {
-            float move = Math.min(remainingY, step);
-            if (!intentarMover(0, move * signY)) break;
-            remainingY -= move;
+    }
+
+    private void actualizarEmpuje(float delta) {
+        if (velEmpujeX == 0f && velEmpujeY == 0f) return;
+        moverConColision(velEmpujeX * delta, velEmpujeY * delta);
+        float amort = Math.max(0f, 1f - FRICCION_EMPUJE * delta);
+        velEmpujeX *= amort;
+        velEmpujeY *= amort;
+        if (velEmpujeX * velEmpujeX + velEmpujeY * velEmpujeY < CORTE_EMPUJE * CORTE_EMPUJE) {
+            velEmpujeX = 0f;
+            velEmpujeY = 0f;
         }
     }
 
@@ -192,6 +204,7 @@ public abstract class SerVivo extends Entidad {
 
         if (habilidadPrincipal != null) habilidadPrincipal.update(delta);
         if (visual != null) visual.update(delta);
+        actualizarEmpuje(delta);
 
         if (isHurt) {
             tiempoHurt -= delta;

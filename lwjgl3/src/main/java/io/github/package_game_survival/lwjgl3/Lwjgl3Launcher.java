@@ -26,8 +26,5 @@ public class Lwjgl3Launcher {
         configuration.setWindowIcon("SurvivalGameLogo.png");
 
         return configuration;
-
-
-
     }
 }

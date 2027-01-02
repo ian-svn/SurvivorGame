@@ -42,7 +42,9 @@ public class Assets {
         PathManager.FLECHA_TEXTURE, PathManager.ORBE_MAGICO_TEXTURE, PathManager.PROYECTIL_HIELO_TEXTURE,
         PathManager.ORBE_XP_TEXTURE, PathManager.CUCHILLA_LUNAR_TEXTURE, PathManager.ZONA_FUEGO_TEXTURE,
         PathManager.METEORITO_TEXTURE, PathManager.BALDOSA_HIELO_TEXTURE, PathManager.ONDA_SISMICA_TEXTURE,
-        PathManager.ICONO_DASH, PathManager.ICONO_PARRY, PathManager.ICONO_GIRO_FUEGO, PathManager.ICONO_ESTOCADA
+        PathManager.ICONO_DASH, PathManager.ICONO_PARRY, PathManager.ICONO_GIRO_FUEGO, PathManager.ICONO_ESTOCADA,
+        PathManager.ICONO_HP, PathManager.ICONO_XP, PathManager.ICONO_DMG, PathManager.ICONO_SPD,
+        PathManager.ICONO_RNG, PathManager.ICONO_AREA, PathManager.ICONO_CD, PathManager.ICONO_COMBO
     };
     private static final ObjectMap<String, TextureRegion> regionesOpcionales = new ObjectMap<>();
 

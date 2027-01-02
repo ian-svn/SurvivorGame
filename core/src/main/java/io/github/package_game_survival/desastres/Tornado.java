@@ -31,22 +31,24 @@ public class Tornado extends Entidad {
     private Estado estadoActual = Estado.APUNTANDO;
 
     private final Vector2 direccionCarga = new Vector2();
-    private final float VELOCIDAD_CARGA = 200f;
+    private final float VELOCIDAD_CARGA = 145f;
     private float timerEstado = 0f;
-    private final float TIEMPO_APUNTADO = 1.0f;
+    private final float TIEMPO_APUNTADO = 1.15f;
     private final float TIEMPO_ESPERA = 5.0f;
+    private static final float ANCHO = 112f;
+    private static final float ALTO = 168f;
 
     private final Rectangle hitboxReducida = new Rectangle();
     private IMundoJuego mundoLocal;
 
     public Tornado(float x, float y, TextureAtlas atlas, Jugador jugador) {
-        super("Tornado", x, y, 60, 90);
+        super("Tornado", x, y, ANCHO, ALTO);
         this.jugador = jugador;
 
         if (atlas != null) {
             var regiones = atlas.findRegions("tornado");
             if (regiones == null || regiones.isEmpty()) regiones = atlas.getRegions();
-            this.animacion = new Animation<>(0.1f, regiones, Animation.PlayMode.LOOP);
+            this.animacion = new Animation<>(0.13f, regiones, Animation.PlayMode.LOOP);
         }
     }
 
@@ -128,7 +130,7 @@ public class Tornado extends Entidad {
         if (jugador != null && this.getRectColision().overlaps(jugador.getRectColision())) {
             if (cooldownDano <= 0) {
                 jugador.alterarVida(-DANIO_JUGADOR);
-                jugador.recibirEmpuje(direccionCarga.x * 500f, direccionCarga.y * 500f);
+                jugador.recibirEmpuje(direccionCarga.x * 95f, direccionCarga.y * 95f);
                 golpeoAlguien = true;
             }
         }
@@ -171,8 +173,8 @@ public class Tornado extends Entidad {
 
     @Override
     public Rectangle getRectColision() {
-        float margen = 15f;
-        hitboxReducida.set(getX() + margen, getY() + margen, getWidth() - 2*margen, getHeight() - 2*margen);
+        float margen = getWidth() * 0.22f;
+        hitboxReducida.set(getX() + margen, getY() + margen, getWidth() - 2f * margen, getHeight() - 2f * margen);
         return hitboxReducida;
     }
 }
